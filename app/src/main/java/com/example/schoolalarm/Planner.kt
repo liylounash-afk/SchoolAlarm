@@ -15,12 +15,13 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Works out the next school day and schedules the bag, leave and lunch alarms. */
 object Planner {
     private val hm = DateTimeFormatter.ofPattern("HH:mm")
-    private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM")
+    private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRENCH)
     private const val CODE_PRE = 1
     private const val CODE_LEAVE = 2
     private const val CODE_LUNCH = 3
@@ -32,7 +33,7 @@ object Planner {
         val result = try {
             plan(ctx, p)
         } catch (e: Exception) {
-            "Could not plan: ${e.message}"
+            "Impossible de planifier : ${e.message}"
         }
         p.lastResult = result
         return result
@@ -44,14 +45,14 @@ object Planner {
     }
 
     private fun label(day: LocalDate, today: LocalDate) = when (day) {
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
+        today -> "Aujourd'hui"
+        today.plusDays(1) -> "Demain"
         else -> day.format(dayFmt)
     }
 
     private fun plan(ctx: Context, p: Prefs): String {
-        if (p.schoolLat.isNaN()) return "Choose your school first (open Setup)."
-        if (p.homeLat.isNaN()) return "Set your home location first (open Setup)."
+        if (p.schoolLat.isNaN()) return "Choisis d'abord ton école (Réglages)."
+        if (p.homeLat.isNaN()) return "Enregistre d'abord ta maison (Réglages)."
 
         val now = ZonedDateTime.now()
         val today = now.toLocalDate()
@@ -79,7 +80,7 @@ object Planner {
             p.scheduleText = lines(list)
             p.planDay = label(day, today)
             p.planFirst = first.format(hm)
-            p.planTrip = (if (p.mode == "scooter") "Scooter" else "Walk") + " ~$travel min (+${p.bufferMin} min early)"
+            p.planTrip = (if (p.mode == "scooter") "Scooter" else "À pied") + " ~$travel min (+${p.bufferMin} min d'avance)"
             p.preAtMillis = preAt.toInstant().toEpochMilli()
             p.leaveAtMillis = leave.toInstant().toEpochMilli()
             break
@@ -101,7 +102,7 @@ object Planner {
             break
         }
 
-        if (leaveAt == null && lunchAt == null) return "No upcoming classes found in the next 2 weeks."
+        if (leaveAt == null && lunchAt == null) return "Aucun cours trouvé dans les 2 prochaines semaines."
 
         set(ctx, CODE_PRE, "pre", if (p.alarmEnabled("pre")) preAt else null)
         set(ctx, CODE_LEAVE, "leave", if (p.alarmEnabled("leave")) leaveAt else null)
@@ -127,7 +128,7 @@ object Planner {
         am.setAlarmClock(AlarmManager.AlarmClockInfo(at.toInstant().toEpochMilli(), show), pi)
     }
 
-    /** Re-plans every 3 hours (and right now). */
+    /** Re-plans and syncs Pronote every 3 hours (and right now). */
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         wm.enqueueUniquePeriodicWork(
@@ -141,6 +142,7 @@ object Planner {
 class PlanWorker(c: Context, w: WorkerParameters) : Worker(c, w) {
     override fun doWork(): Result {
         Planner.run(applicationContext)
+        PronoteSync.sync(applicationContext)
         return Result.success()
     }
 }

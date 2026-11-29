@@ -14,16 +14,16 @@ object Sounds {
 
     fun label(key: String) = when (key) {
         "ting" -> "Ting ting"
-        "chime" -> "Soft chime"
-        "alarm" -> "Alarm tone"
-        else -> "Silent"
+        "chime" -> "Carillon doux"
+        "alarm" -> "Sonnerie"
+        else -> "Silencieux"
     }
 
     fun describe(key: String) = when (key) {
-        "ting" -> "Ting ting: two short loud beeps"
-        "chime" -> "Soft chime: your notification sound, once"
-        "alarm" -> "Alarm tone: your alarm sound, 5 seconds"
-        else -> "Silent: only the notification"
+        "ting" -> "Ting ting : deux bips courts et forts"
+        "chime" -> "Carillon doux : ton son de notification, une fois"
+        "alarm" -> "Sonnerie : ton son d'alarme, 5 secondes"
+        else -> "Silencieux : seulement la notification"
     }
 
     /** Plays the sound once. Blocks for up to ~5 s, so call it off the main thread. */

@@ -12,9 +12,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Shows the lock-screen notification. The sound is played separately by [Sounds]. */
+/** Shows the notifications. The alarm sound is played separately by [Sounds]. */
 object Notifier {
     private const val CH = "alarms_v2"
+    private const val CH_HW = "devoirs_v1"
     private const val SAMPLE = "08:15–09:10  Mathématiques · B.12\n09:15–10:10  Arabe Langue Vivante A · B.12"
 
     private fun idOf(kind: String) = when (kind) { "pre" -> 11; "leave" -> 12; else -> 13 }
@@ -23,12 +24,13 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("pre_v1")
         nm.deleteNotificationChannel("leave_v1")
-        val ch = NotificationChannel(CH, "School alarms", NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null, null) // sound is chosen per alarm in the app
+        val ch = NotificationChannel(CH, "Alarmes d'école", NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null) // le son se choisit pour chaque alarme dans l'app
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(ch)
+        nm.createNotificationChannel(NotificationChannel(CH_HW, "Nouveaux devoirs", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     private fun stopAction(ctx: Context, id: Int): NotificationCompat.Action {
@@ -36,8 +38,8 @@ object Notifier {
             ctx, id, Intent(ctx, StopReceiver::class.java).putExtra("id", id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        // Works from the lock screen without unlocking
-        return NotificationCompat.Action.Builder(0, "Stop", pi).setAuthenticationRequired(false).build()
+        // Fonctionne depuis l'écran verrouillé, sans déverrouiller
+        return NotificationCompat.Action.Builder(0, "Arrêter", pi).setAuthenticationRequired(false).build()
     }
 
     private fun clock(millis: Long): String =
@@ -55,19 +57,19 @@ object Notifier {
         val body: String
         when (kind) {
             "pre" -> {
-                title = "${tag}Leaving in ${p.prepMin} min"
-                short = "Toilet + books in your bag"
-                body = "Toilet, then put your books in your bag.\nLeave at ${clock(p.leaveAtMillis)}\n\n$day"
+                title = "${tag}Départ dans ${p.prepMin} min"
+                short = "Toilettes + livres dans le sac"
+                body = "Va aux toilettes, puis range tes livres dans ton sac.\nDépart à ${clock(p.leaveAtMillis)}\n\n$day"
             }
             "leave" -> {
-                title = "${tag}Time to leave for school"
+                title = "${tag}C'est l'heure de partir à l'école"
                 short = day.lines().first()
-                body = "Time to go!\n\n$day"
+                body = "En route !\n\n$day"
             }
             else -> {
-                title = "${tag}Time to head back to school"
+                title = "${tag}C'est l'heure de retourner à l'école"
                 short = afternoon.lines().first()
-                body = "Lunch is over. This afternoon:\n\n$afternoon"
+                body = "La pause est finie. Cet après-midi :\n\n$afternoon"
             }
         }
 
@@ -87,9 +89,26 @@ object Notifier {
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(id, n)
     }
+
+    /** New homework (never called during the quiet hours). */
+    fun homework(ctx: Context, list: List<Hw>) {
+        ensureChannels(ctx)
+        val title = if (list.size == 1) "Nouveau devoir · ${list[0].subject}" else "${list.size} nouveaux devoirs"
+        val lines = list.joinToString("\n") { "${it.subject} : ${it.text}" }
+        val open = PendingIntent.getActivity(ctx, 20, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, CH_HW)
+            .setSmallIcon(android.R.drawable.ic_menu_agenda)
+            .setContentTitle(title)
+            .setContentText(list[0].text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(20, n)
+    }
 }
 
-/** The "Stop" button on the notification (works from the lock screen). */
+/** Le bouton « Arrêter » de la notification (fonctionne depuis l'écran verrouillé). */
 class StopReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("id", 0))

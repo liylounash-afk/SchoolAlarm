@@ -99,4 +99,68 @@ class Prefs(ctx: Context) {
     fun setAlarmSound(kind: String, v: String) = p.edit().putString("al.$kind.sound", v).apply()
     fun alarmVibrate(kind: String): Boolean = p.getBoolean("al.$kind.vib", kind == "leave")
     fun setAlarmVibrate(kind: String, v: Boolean) = p.edit().putBoolean("al.$kind.vib", v).apply()
+
+    // ---- Pronote connection (the QR login gives a token that we keep and renew) ----
+    var deviceUuid: String
+        get() {
+            val v = str("deviceUuid")
+            if (v.isNotEmpty()) return v
+            val n = java.util.UUID.randomUUID().toString()
+            putStr("deviceUuid", n)
+            return n
+        }
+        set(v) = putStr("deviceUuid", v)
+    var pnUrl: String
+        get() = str("pnUrl")
+        set(v) = putStr("pnUrl", v)
+    var pnUser: String
+        get() = str("pnUser")
+        set(v) = putStr("pnUser", v)
+    var pnToken: String
+        get() = str("pnToken")
+        set(v) = putStr("pnToken", v)
+    var pnNav: String
+        get() = str("pnNav")
+        set(v) = putStr("pnNav", v)
+    val pronoteLinked: Boolean get() = str("pnToken").isNotEmpty()
+
+    // ---- Synced data (JSON) ----
+    var hwJson: String
+        get() = str("hwJson")
+        set(v) = putStr("hwJson", v)
+    var gradesJson: String
+        get() = str("gradesJson")
+        set(v) = putStr("gradesJson", v)
+    var avgJson: String
+        get() = str("avgJson")
+        set(v) = putStr("avgJson", v)
+    var overallAvg: String
+        get() = str("overallAvg")
+        set(v) = putStr("overallAvg", v)
+    var classAvg: String
+        get() = str("classAvg")
+        set(v) = putStr("classAvg", v)
+    var syncError: String
+        get() = str("syncError")
+        set(v) = putStr("syncError", v)
+    var lastSync: Long
+        get() = p.getLong("lastSync", 0L)
+        set(v) = p.edit().putLong("lastSync", v).apply()
+    var notifiedHw: String
+        get() = str("notifiedHw")
+        set(v) = putStr("notifiedHw", v)
+
+    // ---- "Droit à la déconnexion": no homework notifications between these hours ----
+    var quietStart: Int
+        get() = int("quietStart", 20)
+        set(v) = putInt("quietStart", v)
+    var quietEnd: Int
+        get() = int("quietEnd", 7)
+        set(v) = putInt("quietEnd", v)
+
+    fun clearPronote() {
+        p.edit().remove("pnToken").remove("pnUser").remove("pnUrl").remove("pnNav")
+            .remove("hwJson").remove("gradesJson").remove("avgJson").remove("overallAvg")
+            .remove("classAvg").remove("syncError").remove("lastSync").remove("notifiedHw").apply()
+    }
 }

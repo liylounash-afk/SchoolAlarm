@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -27,6 +26,9 @@ import android.widget.TextView
 import android.widget.Toast
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
@@ -34,126 +36,44 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var p: Prefs
+    private val ui by lazy { Ui(this) }
 
-    private lateinit var nextBox: LinearLayout
-    private lateinit var alarmsBox: LinearLayout
-    private lateinit var dayRow: LinearLayout
-    private lateinit var weekRow: LinearLayout
-    private lateinit var lessonsBox: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var title: TextView
     private lateinit var subtitle: TextView
+    private lateinit var navBar: LinearLayout
 
-    private lateinit var setupBody: LinearLayout
-    private lateinit var setupArrow: TextView
-    private lateinit var setupSummary: TextView
-    private lateinit var schoolName: TextView
-    private lateinit var homeLine: TextView
-    private lateinit var modeRow: LinearLayout
-    private lateinit var anchorLabel: TextView
-    private lateinit var anchorRow: LinearLayout
-    private lateinit var speed: EditText
-    private lateinit var traffic: EditText
-    private lateinit var buffer: EditText
-    private lateinit var radius: EditText
-
+    private var tab = 0
     private var selDay = 1
     private var selWeek = 'A'
     private var scooter = false
 
+    // Champs de l'onglet Réglages (null quand l'onglet n'est pas affiché)
+    private var fSpeed: EditText? = null
+    private var fTraffic: EditText? = null
+    private var fBuffer: EditText? = null
+    private var fRadius: EditText? = null
+    private var fQuietStart: EditText? = null
+    private var fQuietEnd: EditText? = null
+
     private val repo = "liylounash-afk/SchoolAlarm"
-    private val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri")
+    private val days = listOf("Lun", "Mar", "Mer", "Jeu", "Ven")
+    private val tabs = listOf("🏠" to "Accueil", "🗓" to "Cours", "📚" to "Devoirs", "📝" to "Notes", "⚙" to "Réglages")
+    private val tabTitles = listOf("Accueil", "Emploi du temps", "Devoirs", "Notes", "Réglages")
     private val clockFmt = DateTimeFormatter.ofPattern("HH:mm")
+    private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
+    private val shortDay = DateTimeFormatter.ofPattern("d MMM", Locale.FRENCH)
+    private val weekDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRENCH)
 
-    // Colours
-    private val bg = 0xFFF2F4F8.toInt()
-    private val ink = 0xFF18202B.toInt()
-    private val muted = 0xFF6A7584.toInt()
-    private val accent = 0xFF3A6DF0.toInt()
-    private val accentSoft = 0xFFE7EEFF.toInt()
-    private val chipBg = 0xFFE9EDF3.toInt()
-    private val line = 0xFFE8ECF1.toInt()
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radiusDp).toFloat()
-    }
-
-    private fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT, top: Int = 0) =
-        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
-
-    private fun weight(left: Int = 0, right: Int = 0) =
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(left), 0, dp(right), 0) }
-
-    private fun text(t: String, size: Float = 15f, color: Int = ink, bold: Boolean = false) = TextView(this).apply {
-        text = t
-        textSize = size
-        setTextColor(color)
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun card(parent: LinearLayout, fill: Drawable? = null): LinearLayout {
-        val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = fill ?: rounded(Color.WHITE, 20)
-            elevation = dp(2).toFloat()
-            setPadding(dp(18), dp(16), dp(18), dp(18))
-        }
-        parent.addView(c, lp(top = 14))
-        return c
-    }
-
-    private fun button(label: String, filled: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 15f
-        gravity = Gravity.CENTER
-        setTextColor(if (filled) Color.WHITE else accent)
-        setTypeface(typeface, Typeface.BOLD)
-        background = rounded(if (filled) accent else accentSoft, 14)
-        setPadding(dp(12), dp(13), dp(12), dp(13))
-        setOnClickListener { onClick() }
-    }
-
-    private fun smallChip(label: String, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 13f
-        setTextColor(accent)
-        setTypeface(typeface, Typeface.BOLD)
-        background = rounded(accentSoft, 12)
-        setPadding(dp(12), dp(7), dp(12), dp(7))
-        setOnClickListener { onClick() }
-    }
-
-    private fun chips(row: LinearLayout, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        row.removeAllViews()
-        labels.forEachIndexed { i, label ->
-            val sel = i == selected
-            val chip = TextView(this).apply {
-                text = label
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(if (sel) Color.WHITE else ink)
-                if (sel) setTypeface(typeface, Typeface.BOLD)
-                background = rounded(if (sel) accent else chipBg, 20)
-                setPadding(dp(6), dp(10), dp(6), dp(10))
-                setOnClickListener { onPick(i) }
-            }
-            row.addView(chip, weight(3, 3))
-        }
-    }
-
-    private fun numberField(hint: String, value: String) = EditText(this).apply {
-        this.hint = hint
-        setText(value)
-        inputType = InputType.TYPE_CLASS_NUMBER
-        textSize = 15f
-    }
-
-    private fun clock(millis: Long): String =
-        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(clockFmt)
+    private fun dp(v: Int) = ui.dp(v)
+    private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+    private fun clock(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(clockFmt)
+    private fun toast(m: String, long: Boolean = false) =
+        Toast.makeText(this, m, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
     // ------------------------------------------------------------------
 
@@ -162,221 +82,152 @@ class MainActivity : Activity() {
         p = Prefs(this)
         Notifier.ensureChannels(this)
         scooter = p.mode == "scooter"
+        window.statusBarColor = ui.green
 
-        val col = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(22), dp(16), dp(48))
+            setBackgroundColor(ui.bg)
         }
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(bg)
-            clipToPadding = false
-            addView(col)
-        })
-
-        col.addView(text("School Alarm", 30f, ink, true))
-        subtitle = text("", 14f, muted)
-        col.addView(subtitle)
-
-        // --- Next alarms (gradient hero card) ---
-        val hero = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF3A6DF0.toInt(), 0xFF6B4EF3.toInt())).apply {
-            cornerRadius = dp(24).toFloat()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ui.green)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
-        val heroCard = card(col, hero)
-        heroCard.setPadding(dp(20), dp(18), dp(20), dp(20))
-        nextBox = heroCard
+        title = ui.text("", 22f, Color.WHITE, true)
+        subtitle = ui.text("", 13f, 0xCCFFFFFF.toInt())
+        header.addView(title)
+        header.addView(subtitle)
+        root.addView(header)
 
-        // --- Alarms ---
-        val alarms = card(col)
-        alarms.addView(text("Alarms", 18f, ink, true))
-        alarms.addView(text("Tap an alarm to change its sound. Test plays it right now.", 13f, muted).apply { setPadding(0, dp(2), 0, dp(4)) })
-        alarmsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        alarms.addView(alarmsBox)
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(2), dp(14), dp(24))
+        }
+        root.addView(ScrollView(this).apply { addView(content) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // --- Timetable ---
-        val tt = card(col)
-        tt.addView(text("Timetable", 18f, ink, true))
-        dayRow = LinearLayout(this)
-        tt.addView(dayRow, lp(top = 12))
-        weekRow = LinearLayout(this)
-        tt.addView(weekRow, lp(top = 8))
-        lessonsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tt.addView(lessonsBox, lp(top = 8))
-
-        // --- Setup (collapsed once it is done) ---
-        val setup = card(col)
-        val head = LinearLayout(this).apply {
+        navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setOnClickListener { toggleSetup() }
+            setBackgroundColor(Color.WHITE)
+            elevation = dp(8).toFloat()
         }
-        head.addView(text("Setup", 18f, ink, true), weight())
-        setupArrow = text("Edit  ▾", 14f, accent, true)
-        head.addView(setupArrow)
-        setup.addView(head)
-        setupSummary = text("", 13f, muted).apply { setPadding(0, dp(4), 0, 0) }
-        setup.addView(setupSummary)
-
-        setupBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setup.addView(setupBody)
-
-        setupBody.addView(text("School", 13f, muted).apply { setPadding(0, dp(14), 0, 0) })
-        schoolName = text("", 16f, ink, true)
-        setupBody.addView(schoolName)
-        val schoolBtns = LinearLayout(this)
-        schoolBtns.addView(button("Find near me") { findNearby() }, weight(0, 6))
-        schoolBtns.addView(button("Search name") { searchByName() }, weight(6, 0))
-        setupBody.addView(schoolBtns, lp(top = 8))
-
-        setupBody.addView(text("Home", 13f, muted).apply { setPadding(0, dp(16), 0, 0) })
-        homeLine = text("", 16f, ink, true)
-        setupBody.addView(homeLine)
-        setupBody.addView(button("I'm at home now") { setHomeHere() }, lp(top = 8))
-
-        setupBody.addView(text("I go to school", 13f, muted).apply { setPadding(0, dp(16), 0, 0) })
-        modeRow = LinearLayout(this)
-        setupBody.addView(modeRow, lp(top = 6))
-
-        anchorLabel = text("", 13f, muted).apply { setPadding(0, dp(16), 0, 0) }
-        setupBody.addView(anchorLabel)
-        anchorRow = LinearLayout(this)
-        setupBody.addView(anchorRow, lp(top = 6))
-
-        speed = numberField("15", p.scooterKmh.toString())
-        traffic = numberField("15", p.trafficPct.toString())
-        buffer = numberField("5", p.bufferMin.toString())
-        radius = numberField("300", p.radiusM.toString())
-        for ((label, f) in listOf(
-            "Scooter speed (km/h)" to speed,
-            "Traffic margin (% added to the trip)" to traffic,
-            "Arrive early (minutes)" to buffer,
-            "Only ring within this many metres of home" to radius
-        )) {
-            setupBody.addView(text(label, 13f, muted).apply { setPadding(0, dp(12), 0, 0) })
-            setupBody.addView(f)
-        }
-        setupBody.addView(button("Save & update alarms", true) { savePrefs(); replan("Alarms updated") }, lp(top = 16))
-        setupBody.addView(button("Allow location 'all the time'") { askBackgroundLocation() }, lp(top = 8))
-        setupBody.addView(button("Check for update") { checkUpdate() }, lp(top = 8))
-        setupBody.addView(text("Version ${versionLabel()}", 12f, muted).apply { setPadding(0, dp(8), 0, 0) })
-
-        setupBody.visibility = if (needsSetup()) View.VISIBLE else View.GONE
+        root.addView(navBar)
+        setContentView(root)
 
         initSelection()
-        renderAll()
+        tab = if (needsSetup()) 4 else 0
+        render()
         askBasicPermissions()
         Planner.schedule(this)
     }
 
     private fun needsSetup() = p.schoolLat.isNaN() || p.homeLat.isNaN()
 
-    private fun toggleSetup() {
-        setupBody.visibility = if (setupBody.visibility == View.GONE) View.VISIBLE else View.GONE
-        renderSetupHeader()
+    private fun showTab(i: Int) {
+        if (tab == 4) savePrefs()
+        tab = i
+        render()
     }
 
-    private fun renderSetupHeader() {
-        val open = setupBody.visibility == View.VISIBLE
-        setupArrow.text = if (open) "Close  ▴" else "Edit  ▾"
-        setupSummary.visibility = if (open) View.GONE else View.VISIBLE
-    }
-
-    // ---------- rendering ----------
-
-    private fun upcomingMonday(): LocalDate {
-        val t = LocalDate.now()
-        return if (t.dayOfWeek.value >= 6) t.plusDays((8 - t.dayOfWeek.value).toLong()) else t.with(DayOfWeek.MONDAY)
-    }
-
-    /** Opens the timetable on the next school day. */
-    private fun initSelection() {
-        var d = LocalDate.now()
-        if (LocalTime.now().isAfter(LocalTime.of(17, 55))) d = d.plusDays(1)
-        while (d.dayOfWeek.value > 5) d = d.plusDays(1)
-        selDay = d.dayOfWeek.value
-        selWeek = Timetable.weekOf(d, p.anchorEpochDay)
-    }
-
-    private fun renderAll() {
-        val schoolSet = !p.schoolLat.isNaN()
-        subtitle.text = if (schoolSet) p.schoolAddress else "Open Setup to choose your school"
-        schoolName.text = if (schoolSet) p.schoolAddress else "Not chosen yet"
-        homeLine.text = if (p.homeLat.isNaN()) "Not set yet" else "Saved ✓"
-        setupSummary.text = listOf(
-            if (schoolSet) p.schoolAddress else "No school yet",
-            if (p.homeLat.isNaN()) "no home" else "home saved",
-            if (scooter) "scooter" else "on foot"
-        ).joinToString(" · ")
-        renderSetupHeader()
-
-        chips(modeRow, listOf("On foot", "Scooter"), if (scooter) 1 else 0) { scooter = it == 1; savePrefs(); renderAll(); replan(null) }
-
-        val ref = upcomingMonday()
-        anchorLabel.text = "Week of ${ref.format(DateTimeFormatter.ofPattern("EEE d MMM"))} is…"
-        val cur = Timetable.weekOf(ref, p.anchorEpochDay)
-        chips(anchorRow, listOf("Week A", "Week B"), if (cur == 'A') 0 else 1) { i ->
-            p.anchorEpochDay = if (i == 0) ref.toEpochDay() else ref.minusDays(7).toEpochDay()
-            initSelection()
-            renderAll()
-            replan(null)
+    private fun render() {
+        content.removeAllViews()
+        fSpeed = null; fTraffic = null; fBuffer = null; fRadius = null; fQuietStart = null; fQuietEnd = null
+        when (tab) {
+            0 -> homeTab()
+            1 -> coursesTab()
+            2 -> homeworkTab()
+            3 -> gradesTab()
+            else -> settingsTab()
         }
-
-        chips(dayRow, days, selDay - 1) { selDay = it + 1; renderAll() }
-        chips(weekRow, listOf("Week A", "Week B"), if (selWeek == 'A') 0 else 1) { selWeek = if (it == 0) 'A' else 'B'; renderAll() }
-
-        renderNext()
-        renderAlarms()
-        renderLessons()
+        title.text = tabTitles[tab]
+        subtitle.text = if (p.schoolLat.isNaN()) "Choisis ton école dans Réglages" else p.schoolAddress
+        renderNav()
     }
 
-    private fun renderNext() {
-        nextBox.removeAllViews()
+    private fun renderNav() {
+        navBar.removeAllViews()
+        tabs.forEachIndexed { i, (icon, label) ->
+            val sel = i == tab
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(8))
+                setOnClickListener { showTab(i) }
+            }
+            item.addView(ui.text(icon, 20f).apply { gravity = Gravity.CENTER })
+            item.addView(ui.text(label, 11f, if (sel) ui.greenDark else ui.muted, sel).apply { gravity = Gravity.CENTER })
+            navBar.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    // ================= ACCUEIL =================
+
+    private fun homeTab() {
+        if (needsSetup()) {
+            val c = ui.card(content)
+            c.addView(ui.text("Bienvenue 👋", 18f, ui.ink, true))
+            c.addView(ui.text("Choisis ton école et enregistre ta maison pour que les alarmes se calculent toutes seules.", 14f, ui.muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+            c.addView(ui.button("Ouvrir les réglages", true) { showTab(4) })
+        }
+        nextAlarmsCard()
+        alarmsCard()
+        pronoteStatusCard()
+    }
+
+    private fun nextAlarmsCard() {
+        val hero = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF12A27F.toInt(), 0xFF0C7A5F.toInt())).apply {
+            cornerRadius = dp(22).toFloat()
+        }
+        val box = ui.card(content, hero)
+        box.setPadding(dp(20), dp(18), dp(20), dp(20))
         val now = System.currentTimeMillis()
-        nextBox.addView(text("NEXT ALARMS", 12f, 0xB3FFFFFF.toInt(), true))
+        box.addView(ui.text("PROCHAINES ALARMES", 12f, 0xB3FFFFFF.toInt(), true))
 
         if (p.lastResult.isNotEmpty()) {
-            nextBox.addView(text(p.lastResult, 18f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
+            box.addView(ui.text(p.lastResult, 18f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
         if (p.leaveAtMillis <= 0L && p.lunchAtMillis <= 0L) {
-            nextBox.addView(text("Open Setup, choose your school and home, and your alarms appear here.", 16f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
+            box.addView(ui.text("Tes alarmes apparaîtront ici dès que l'école et la maison sont enregistrées.", 16f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
         if (p.leaveAtMillis > now) {
-            nextBox.addView(text("${p.planDay} · first class ${p.planFirst}", 20f, Color.WHITE, true).apply { setPadding(0, dp(6), 0, 0) })
-            nextBox.addView(text(p.planTrip, 13f, 0xCCFFFFFF.toInt()))
+            box.addView(ui.text("${p.planDay} · premier cours ${p.planFirst}", 20f, Color.WHITE, true).apply { setPadding(0, dp(6), 0, 0) })
+            box.addView(ui.text(p.planTrip, 13f, 0xCCFFFFFF.toInt()))
         }
         fun row(icon: String, millis: Long, name: String, day: String) {
             if (millis <= now) return
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            r.addView(text(icon, 22f), LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT))
-            r.addView(text(clock(millis), 28f, Color.WHITE, true), LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(ui.text(icon, 22f), LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT))
+            r.addView(ui.text(clock(millis), 28f, Color.WHITE, true), LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT))
             val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            c.addView(text(name, 15f, Color.WHITE, true))
-            if (day.isNotBlank()) c.addView(text(day, 12f, 0xB3FFFFFF.toInt()))
+            c.addView(ui.text(name, 15f, Color.WHITE, true))
+            if (day.isNotBlank()) c.addView(ui.text(day, 12f, 0xB3FFFFFF.toInt()))
             r.addView(c)
-            nextBox.addView(r, lp(top = 12))
+            box.addView(r, ui.lp(top = 12))
         }
-        if (p.alarmEnabled("pre")) row("🎒", p.preAtMillis, "Bag & toilet check", p.planDay)
-        if (p.alarmEnabled("leave")) row("🚪", p.leaveAtMillis, "Time to leave", p.planDay)
-        if (p.alarmEnabled("lunch")) row("🍽", p.lunchAtMillis, "Back to school after lunch", p.lunchDay)
+        if (p.alarmEnabled("pre")) row("🎒", p.preAtMillis, "Sac et toilettes", p.planDay)
+        if (p.alarmEnabled("leave")) row("🚪", p.leaveAtMillis, "Heure de partir", p.planDay)
+        if (p.alarmEnabled("lunch")) row("🍽", p.lunchAtMillis, "Retour après le déjeuner", p.lunchDay)
     }
 
     private fun alarmSummary(kind: String): String {
         val sound = Sounds.label(p.alarmSound(kind))
         val what = when (kind) {
-            "pre" -> "${p.prepMin} min before leaving"
-            "leave" -> "When it's time to go"
-            else -> "Back to school after lunch"
+            "pre" -> "${p.prepMin} min avant le départ"
+            "leave" -> "Quand il faut partir"
+            else -> "Retour à l'école après la pause"
         }
-        return "$what · $sound" + if (p.alarmVibrate(kind)) " · vibrate" else ""
+        return "$what · $sound" + if (p.alarmVibrate(kind)) " · vibreur" else ""
     }
 
-    private fun renderAlarms() {
-        alarmsBox.removeAllViews()
+    private fun alarmsCard() {
+        val c = ui.card(content)
+        c.addView(ui.text("Alarmes", 18f, ui.ink, true))
+        c.addView(ui.text("Touche une alarme pour changer son son. « Tester » la joue tout de suite.", 13f, ui.muted).apply { setPadding(0, dp(2), 0, dp(4)) })
         val items = listOf(
-            Triple("pre", "🎒", "Bag & toilet check"),
-            Triple("leave", "🚪", "Time to leave"),
-            Triple("lunch", "🍽", "Lunch break → back to school")
+            Triple("pre", "🎒", "Sac et toilettes"),
+            Triple("leave", "🚪", "Heure de partir"),
+            Triple("lunch", "🍽", "Pause déjeuner → retour à l'école")
         )
         items.forEachIndexed { i, (kind, icon, name) ->
             val row = LinearLayout(this).apply {
@@ -385,21 +236,77 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
                 setOnClickListener { editAlarm(kind) }
             }
-            row.addView(text(icon, 24f), LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(ui.text(icon, 24f), LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT))
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            info.addView(text(name, 16f, ink, true))
-            info.addView(text(alarmSummary(kind), 13f, muted))
-            row.addView(info, weight())
-            row.addView(smallChip("Test") { testAlarm(kind, p.alarmSound(kind), p.alarmVibrate(kind)) },
+            info.addView(ui.text(name, 16f, ui.ink, true))
+            info.addView(ui.text(alarmSummary(kind), 13f, ui.muted))
+            row.addView(info, ui.weight())
+            row.addView(ui.smallChip("Tester") { testAlarm(kind, p.alarmSound(kind), p.alarmVibrate(kind)) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), 0, dp(10), 0) })
-            val sw = Switch(this).apply {
+            row.addView(Switch(this).apply {
                 isChecked = p.alarmEnabled(kind)
-                setOnCheckedChangeListener { _, on -> p.setAlarmEnabled(kind, on); replan(null); renderNext() }
-            }
-            row.addView(sw)
-            alarmsBox.addView(row)
-            if (i < items.size - 1) alarmsBox.addView(View(this).apply { setBackgroundColor(line) }, lp(h = dp(1)))
+                setOnCheckedChangeListener { _, on -> p.setAlarmEnabled(kind, on); replan(null) }
+            })
+            c.addView(row)
+            if (i < items.size - 1) c.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = dp(1)))
         }
+    }
+
+    private fun pronoteStatusCard() {
+        val c = ui.card(content)
+        c.addView(ui.text("Pronote", 18f, ui.ink, true))
+        if (p.pronoteLinked) {
+            val last = if (p.lastSync > 0) "Synchronisé ${ago(p.lastSync)}" else "Pas encore synchronisé"
+            c.addView(ui.text(last, 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(8)) })
+            if (p.syncError.isNotEmpty()) c.addView(ui.text(p.syncError, 13f, 0xFFB3261E.toInt()).apply { setPadding(0, 0, 0, dp(8)) })
+            c.addView(ui.button("Actualiser devoirs et notes") { syncNow() })
+        } else {
+            c.addView(ui.text("Connecte Pronote pour voir tes devoirs et tes notes ici.", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
+            c.addView(ui.button("Connecter Pronote", true) { connectPronote() })
+        }
+    }
+
+    private fun ago(ms: Long): String {
+        val m = (System.currentTimeMillis() - ms) / 60000
+        return when {
+            m < 1 -> "à l'instant"
+            m < 60 -> "il y a $m min"
+            m < 1440 -> "il y a ${m / 60} h"
+            else -> "il y a ${m / 1440} j"
+        }
+    }
+
+    // ================= COURS =================
+
+    private fun upcomingMonday(): LocalDate {
+        val t = LocalDate.now()
+        return if (t.dayOfWeek.value >= 6) t.plusDays((8 - t.dayOfWeek.value).toLong()) else t.with(DayOfWeek.MONDAY)
+    }
+
+    /** Ouvre l'emploi du temps sur le prochain jour d'école. */
+    private fun initSelection() {
+        var d = LocalDate.now()
+        if (LocalTime.now().isAfter(LocalTime.of(17, 55))) d = d.plusDays(1)
+        while (d.dayOfWeek.value > 5) d = d.plusDays(1)
+        selDay = d.dayOfWeek.value
+        selWeek = Timetable.weekOf(d, p.anchorEpochDay)
+    }
+
+    private fun coursesTab() {
+        val tt = ui.card(content)
+        val dayRow = LinearLayout(this)
+        val weekRow = LinearLayout(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tt.addView(dayRow)
+        tt.addView(weekRow, ui.lp(top = 8))
+        tt.addView(box, ui.lp(top = 8))
+
+        fun draw() {
+            ui.chips(dayRow, days, selDay - 1) { selDay = it + 1; draw() }
+            ui.chips(weekRow, listOf("Semaine A", "Semaine B"), if (selWeek == 'A') 0 else 1) { selWeek = if (it == 0) 'A' else 'B'; draw() }
+            drawLessons(box)
+        }
+        draw()
     }
 
     private fun minutesOf(t: String): Int {
@@ -407,57 +314,262 @@ class MainActivity : Activity() {
         return h.toInt() * 60 + m.toInt()
     }
 
-    private fun renderLessons() {
-        lessonsBox.removeAllViews()
+    private fun drawLessons(box: LinearLayout) {
+        box.removeAllViews()
         val list = Timetable.lessonsFor(selDay, selWeek)
         if (list.isEmpty()) {
-            lessonsBox.addView(text("No classes 🎉", 15f, muted).apply { setPadding(0, dp(12), 0, dp(4)) })
+            box.addView(ui.text("Pas de cours 🎉", 15f, ui.muted).apply { setPadding(0, dp(12), 0, dp(4)) })
             return
         }
         list.forEachIndexed { i, l ->
             if (i > 0) {
                 val gap = minutesOf(l.start) - minutesOf(list[i - 1].end)
-                if (gap >= 60) addBreakRow(list[i - 1].end, l.start, gap)
+                if (gap >= 60) breakRow(box, list[i - 1].end, l.start, gap)
             }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, dp(7), 0, dp(7))
             }
-            row.addView(text("${l.start}\n${l.end}", 13f, muted), LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT))
-            val bar = View(this).apply { background = rounded(Timetable.color(l.subject), 4) }
-            row.addView(bar, LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(dp(4), 0, dp(12), 0) })
+            row.addView(ui.text("${l.start}\n${l.end}", 13f, ui.muted), LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(View(this).apply { background = ui.rounded(Timetable.color(l.subject), 4) },
+                LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(dp(4), 0, dp(12), 0) })
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            info.addView(text(l.subject, 16f, ink, true))
-            info.addView(text(listOf(l.room, l.teacher, l.group).filter { it.isNotBlank() }.joinToString(" · "), 13f, muted))
-            row.addView(info, weight())
-            lessonsBox.addView(row)
+            info.addView(ui.text(l.subject, 16f, ui.ink, true))
+            info.addView(ui.text(listOf(l.room, l.teacher, l.group).filter { it.isNotBlank() }.joinToString(" · "), 13f, ui.muted))
+            row.addView(info, ui.weight())
+            box.addView(row)
         }
     }
 
-    /** A long gap between two classes (lunch). Tap it to set the "back to school" alarm. */
-    private fun addBreakRow(from: String, to: String, gap: Int) {
+    /** Une longue pause entre deux cours (déjeuner). Touche-la pour régler l'alarme de retour. */
+    private fun breakRow(box: LinearLayout, from: String, to: String, gap: Int) {
         val lunch = minutesOf(from) >= 12 * 60 && minutesOf(to) <= 14 * 60
-        val name = if (lunch) "Lunch break" else "Free period"
         val h = gap / 60
         val m = gap % 60
-        val dur = if (m == 0) "${h}h" else "${h}h${"%02d".format(m)}"
-        val box = LinearLayout(this).apply {
+        val dur = if (m == 0) "${h} h" else "${h} h ${"%02d".format(m)}"
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(if (lunch) accentSoft else chipBg, 14)
+            background = ui.rounded(if (lunch) ui.greenSoft else ui.chipBg, 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        box.addView(text(if (lunch) "🍽" else "☕", 20f), LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(ui.text(if (lunch) "🍽" else "☕", 20f), LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(text("$name · $dur", 15f, ink, true))
-        info.addView(text("$from – $to", 13f, muted))
-        box.addView(info, weight())
+        info.addView(ui.text("${if (lunch) "Pause déjeuner" else "Heure libre"} · $dur", 15f, ui.ink, true))
+        info.addView(ui.text("$from – $to", 13f, ui.muted))
+        row.addView(info, ui.weight())
         if (lunch) {
-            val on = p.alarmEnabled("lunch")
-            box.addView(text(if (on) "🔔 Alarm on" else "🔕 Set alarm", 13f, accent, true))
-            box.setOnClickListener { editAlarm("lunch") }
+            row.addView(ui.text(if (p.alarmEnabled("lunch")) "🔔 Alarme activée" else "🔕 Régler l'alarme", 13f, ui.greenDark, true))
+            row.setOnClickListener { editAlarm("lunch") }
         }
-        lessonsBox.addView(box, lp(top = 6).apply { bottomMargin = dp(6) })
+        box.addView(row, ui.lp(top = 6).apply { bottomMargin = dp(6) })
+    }
+
+    // ================= DEVOIRS =================
+
+    private fun connectCard(what: String) {
+        val c = ui.card(content)
+        c.addView(ui.text("Connecte Pronote", 18f, ui.ink, true))
+        c.addView(ui.text("Pour afficher $what, connecte ton compte Pronote avec un QR code. C'est rapide et ton mot de passe n'est jamais enregistré.", 14f, ui.muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        c.addView(ui.button("Connecter Pronote", true) { connectPronote() })
+    }
+
+    private fun syncBar() {
+        val c = ui.card(content)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(ui.text(if (p.lastSync > 0) "Synchronisé ${ago(p.lastSync)}" else "Pas encore synchronisé", 14f, ui.ink, true))
+        if (p.syncError.isNotEmpty()) info.addView(ui.text(p.syncError, 12f, 0xFFB3261E.toInt()))
+        row.addView(info, ui.weight())
+        row.addView(ui.smallChip("Actualiser") { syncNow() })
+        c.addView(row)
+    }
+
+    private fun homeworkTab() {
+        if (!p.pronoteLinked) { connectCard("tes devoirs"); return }
+        syncBar()
+
+        val quiet = ui.card(content, ui.rounded(ui.greenSoft, 16))
+        val state = if (Quiet.isQuiet(p)) "En ce moment : mode calme, aucune notification de devoirs." else "Aucune notification de devoirs de ${p.quietStart} h à ${p.quietEnd} h."
+        quiet.addView(ui.text("🌙 Droit à la déconnexion", 14f, ui.greenDark, true))
+        quiet.addView(ui.text(state, 13f, ui.ink))
+
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val items = PronoteData.homework(p).filter { !day(it.due).isBefore(today) }
+        if (items.isEmpty()) {
+            content.addView(ui.text("Aucun devoir à faire 🎉", 16f, ui.muted).apply { setPadding(dp(4), dp(20), 0, 0) })
+            return
+        }
+        for ((d, list) in items.groupBy { day(it.due) }.entries.sortedBy { it.key.toEpochDay() }) {
+            val label = when (d) {
+                today -> "Pour aujourd'hui"
+                today.plusDays(1) -> "Pour demain"
+                else -> "Pour ${cap(d.format(longDay))}"
+            }
+            content.addView(ui.text(label, 14f, ui.muted, true).apply { setPadding(dp(4), dp(16), 0, dp(2)) })
+            val c = ui.card(content)
+            list.forEachIndexed { i, h ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(8), 0, dp(8))
+                    alpha = if (h.done) 0.5f else 1f
+                }
+                row.addView(View(this).apply { background = ui.rounded(h.color, 4) },
+                    LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(0, 0, dp(12), 0) })
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(ui.text(h.subject + if (h.done) "  ✓ Fait" else "", 16f, ui.ink, true))
+                info.addView(ui.text(h.text.ifBlank { "(pas de description)" }, 14f, ui.ink))
+                row.addView(info, ui.weight())
+                c.addView(row)
+                if (i < list.size - 1) c.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = dp(1)))
+            }
+        }
+    }
+
+    // ================= NOTES =================
+
+    private fun gradesTab() {
+        if (!p.pronoteLinked) { connectCard("tes notes"); return }
+        syncBar()
+
+        if (p.overallAvg.isNotEmpty()) {
+            val c = ui.card(content)
+            c.addView(ui.text("Moyenne générale", 13f, ui.muted))
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+            r.addView(ui.text(p.overallAvg, 36f, ui.greenDark, true))
+            r.addView(ui.text(" /20", 16f, ui.muted).apply { setPadding(0, 0, 0, dp(6)) })
+            c.addView(r)
+            if (p.classAvg.isNotEmpty() && p.classAvg != "—") c.addView(ui.text("Moyenne de la classe : ${p.classAvg}", 13f, ui.muted))
+        }
+
+        val avgs = PronoteData.averages(p)
+        if (avgs.isNotEmpty()) {
+            content.addView(ui.text("Moyennes par matière", 14f, ui.muted, true).apply { setPadding(dp(4), dp(16), 0, dp(2)) })
+            val c = ui.card(content)
+            avgs.forEachIndexed { i, a ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(9), 0, dp(9)) }
+                row.addView(ui.text(a.subject, 15f, ui.ink), ui.weight())
+                row.addView(ui.text("classe ${a.klass}", 12f, ui.muted).apply { setPadding(0, 0, dp(12), 0) })
+                row.addView(ui.text(a.student, 17f, ui.greenDark, true))
+                c.addView(row)
+                if (i < avgs.size - 1) c.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = dp(1)))
+            }
+        }
+
+        val gs = PronoteData.grades(p)
+        if (gs.isEmpty()) {
+            if (avgs.isEmpty()) content.addView(ui.text("Pas encore de notes.", 16f, ui.muted).apply { setPadding(dp(4), dp(20), 0, 0) })
+            return
+        }
+        content.addView(ui.text("Dernières notes", 14f, ui.muted, true).apply { setPadding(dp(4), dp(16), 0, dp(2)) })
+        val c = ui.card(content)
+        gs.forEachIndexed { i, g ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(10)) }
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(ui.text(g.subject, 16f, ui.ink, true))
+            val date = Instant.ofEpochMilli(g.date).atZone(ZoneId.systemDefault()).toLocalDate().format(shortDay)
+            val extra = listOf(date, "coef. ${g.coef}", "classe ${g.klass}").joinToString(" · ")
+            info.addView(ui.text(extra, 12f, ui.muted))
+            if (g.comment.isNotBlank()) info.addView(ui.text(g.comment, 13f, ui.ink))
+            row.addView(info, ui.weight())
+            row.addView(ui.text("${g.value}/${g.outOf}", 18f, ui.greenDark, true))
+            c.addView(row)
+            if (i < gs.size - 1) c.addView(View(this).apply { setBackgroundColor(ui.line) }, ui.lp(h = dp(1)))
+        }
+    }
+
+    // ================= RÉGLAGES =================
+
+    private fun section(title: String) = ui.text(title, 13f, ui.muted).apply { setPadding(0, dp(16), 0, dp(2)) }
+
+    private fun settingsTab() {
+        // --- Pronote ---
+        val pn = ui.card(content)
+        pn.addView(ui.text("Pronote", 18f, ui.ink, true))
+        if (p.pronoteLinked) {
+            pn.addView(ui.text("Connecté ✓ · ${if (p.lastSync > 0) "synchronisé ${ago(p.lastSync)}" else "pas encore synchronisé"}", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(8)) })
+            if (p.syncError.isNotEmpty()) pn.addView(ui.text(p.syncError, 13f, 0xFFB3261E.toInt()).apply { setPadding(0, 0, 0, dp(8)) })
+            pn.addView(ui.button("Actualiser maintenant") { syncNow() })
+            pn.addView(ui.button("Se déconnecter de Pronote") {
+                AlertDialog.Builder(this).setTitle("Se déconnecter ?")
+                    .setMessage("Les devoirs et notes enregistrés seront effacés de l'appli.")
+                    .setPositiveButton("Se déconnecter") { _, _ -> p.clearPronote(); render() }
+                    .setNegativeButton("Annuler", null).show()
+            }, ui.lp(top = 8))
+        } else {
+            pn.addView(ui.text("Pas connecté. Il te faut un ordinateur pour afficher le QR code.", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
+            pn.addView(ui.button("Connecter Pronote", true) { connectPronote() })
+        }
+
+        // --- Trajet ---
+        val c = ui.card(content)
+        c.addView(ui.text("Trajet et alarmes", 18f, ui.ink, true))
+
+        c.addView(section("École"))
+        c.addView(ui.text(if (p.schoolLat.isNaN()) "Pas encore choisie" else p.schoolAddress, 16f, ui.ink, true))
+        val schoolBtns = LinearLayout(this)
+        schoolBtns.addView(ui.button("Autour de moi") { findNearby() }, ui.weight(0, 6))
+        schoolBtns.addView(ui.button("Chercher par nom") { searchByName() }, ui.weight(6, 0))
+        c.addView(schoolBtns, ui.lp(top = 8))
+
+        c.addView(section("Maison"))
+        c.addView(ui.text(if (p.homeLat.isNaN()) "Pas encore enregistrée" else "Enregistrée ✓", 16f, ui.ink, true))
+        c.addView(ui.button("Je suis chez moi") { setHomeHere() }, ui.lp(top = 8))
+
+        c.addView(section("Je vais à l'école"))
+        val modeRow = LinearLayout(this)
+        c.addView(modeRow, ui.lp(top = 4))
+        ui.chips(modeRow, listOf("À pied", "Scooter"), if (scooter) 1 else 0) { savePrefs(); scooter = it == 1; savePrefs(); render(); replan(null) }
+
+        val ref = upcomingMonday()
+        c.addView(section("La semaine du ${ref.format(weekDay)} est…"))
+        val anchorRow = LinearLayout(this)
+        c.addView(anchorRow, ui.lp(top = 4))
+        val cur = Timetable.weekOf(ref, p.anchorEpochDay)
+        ui.chips(anchorRow, listOf("Semaine A", "Semaine B"), if (cur == 'A') 0 else 1) { i ->
+            savePrefs()
+            p.anchorEpochDay = if (i == 0) ref.toEpochDay() else ref.minusDays(7).toEpochDay()
+            initSelection()
+            render()
+            replan(null)
+        }
+
+        fun field(label: String, hint: String, value: String): EditText {
+            c.addView(section(label))
+            return ui.numberField(hint, value).also { c.addView(it) }
+        }
+        fSpeed = field("Vitesse du scooter (km/h)", "15", p.scooterKmh.toString())
+        fTraffic = field("Marge de circulation (% ajoutés au trajet)", "15", p.trafficPct.toString())
+        fBuffer = field("Arriver en avance (minutes)", "5", p.bufferMin.toString())
+        fRadius = field("Sonner seulement à moins de … mètres de la maison", "300", p.radiusM.toString())
+
+        // --- Droit à la déconnexion ---
+        val q = ui.card(content)
+        q.addView(ui.text("🌙 Droit à la déconnexion", 18f, ui.ink, true))
+        q.addView(ui.text("Aucune notification de nouveaux devoirs pendant ces heures. Ils t'attendent le lendemain.", 13f, ui.muted).apply { setPadding(0, dp(2), 0, dp(4)) })
+        q.addView(section("À partir de (heure)"))
+        fQuietStart = ui.numberField("20", p.quietStart.toString()).also { q.addView(it) }
+        q.addView(section("Jusqu'à (heure)"))
+        fQuietEnd = ui.numberField("7", p.quietEnd.toString()).also { q.addView(it) }
+
+        content.addView(ui.button("Enregistrer et mettre à jour les alarmes", true) { savePrefs(); replan("Alarmes mises à jour") }, ui.lp(top = 16))
+
+        val more = ui.card(content)
+        more.addView(ui.button("Autoriser la position « tout le temps »") { askBackgroundLocation() })
+        more.addView(ui.button("Rechercher une mise à jour") { checkUpdate() }, ui.lp(top = 8))
+        more.addView(ui.text("Version ${versionLabel()}", 12f, ui.muted).apply { setPadding(0, dp(8), 0, 0) })
+    }
+
+    private fun savePrefs() {
+        p.mode = if (scooter) "scooter" else "foot"
+        fSpeed?.let { p.scooterKmh = it.text.toString().toIntOrNull() ?: 15 }
+        fTraffic?.let { p.trafficPct = it.text.toString().toIntOrNull() ?: 15 }
+        fBuffer?.let { p.bufferMin = it.text.toString().toIntOrNull() ?: 5 }
+        fRadius?.let { p.radiusM = it.text.toString().toIntOrNull() ?: 300 }
+        fQuietStart?.let { p.quietStart = (it.text.toString().toIntOrNull() ?: 20).coerceIn(0, 23) }
+        fQuietEnd?.let { p.quietEnd = (it.text.toString().toIntOrNull() ?: 7).coerceIn(0, 23) }
     }
 
     private fun versionLabel(): String =
@@ -469,10 +581,70 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 28) i.longVersionCode else i.versionCode.toLong()
     } catch (e: Exception) { 0L }
 
-    // ---------- alarm editor + test ----------
+    // ================= PRONOTE =================
+
+    private fun connectPronote() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(10), dp(22), 0)
+        }
+        box.addView(ui.text(
+            "Sur un ordinateur, ouvre Pronote :\n" +
+                "1. Mon compte → Application mobile\n" +
+                "2. Génère le QR code et choisis un code à 4 chiffres\n\n" +
+                "Entre ce code ci-dessous, puis scanne le QR code avec ce téléphone.", 14f, ui.ink))
+        box.addView(ui.text("3500009h.index-education.net/pronote/eleve.html", 12f, ui.muted).apply { setPadding(0, dp(8), 0, dp(8)) })
+        val pin = EditText(this).apply {
+            hint = "Code à 4 chiffres"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+        }
+        box.addView(pin)
+        AlertDialog.Builder(this)
+            .setTitle("Connecter Pronote")
+            .setView(box)
+            .setPositiveButton("Scanner le QR code") { _, _ ->
+                val code = pin.text.toString()
+                if (code.length != 4) toast("Entre le code à 4 chiffres", true) else scanQr(code)
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun scanQr(pin: String) {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { b ->
+                val raw = b.rawValue
+                if (raw.isNullOrBlank()) toast("QR code illisible", true) else loginQr(raw, pin)
+            }
+            .addOnFailureListener { toast("Scan impossible : ${it.message}", true) }
+    }
+
+    private fun loginQr(qr: String, pin: String) {
+        background("Connexion à Pronote…") {
+            val err = PronoteSync.loginWithQr(this, qr, pin)
+            runOnUiThread {
+                toast(if (err.isEmpty()) "Pronote connecté ✓" else err, true)
+                render()
+            }
+        }
+    }
+
+    private fun syncNow() {
+        background("Synchronisation…") {
+            val err = PronoteSync.sync(this)
+            runOnUiThread {
+                toast(if (err.isEmpty()) "À jour ✓" else err, true)
+                render()
+            }
+        }
+    }
+
+    // ================= ALARMES : éditeur et test =================
 
     private fun testAlarm(kind: String, sound: String, vibrate: Boolean) {
-        Toast.makeText(this, "Playing test…", Toast.LENGTH_SHORT).show()
+        toast("Test en cours…")
         Thread {
             Notifier.fire(this, kind, p, true)
             Sounds.play(this, sound, vibrate)
@@ -481,25 +653,25 @@ class MainActivity : Activity() {
 
     private fun editAlarm(kind: String) {
         val title = when (kind) {
-            "pre" -> "🎒 Bag & toilet check"
-            "leave" -> "🚪 Time to leave"
-            else -> "🍽 Back to school after lunch"
+            "pre" -> "🎒 Sac et toilettes"
+            "leave" -> "🚪 Heure de partir"
+            else -> "🍽 Retour à l'école après la pause"
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), dp(0))
+            setPadding(dp(22), dp(8), dp(22), 0)
         }
-        val on = Switch(this).apply { text = "Alarm on"; isChecked = p.alarmEnabled(kind); textSize = 16f }
+        val on = Switch(this).apply { text = "Alarme activée"; isChecked = p.alarmEnabled(kind); textSize = 16f }
         box.addView(on)
 
         var minutes: EditText? = null
         if (kind == "pre") {
-            box.addView(text("Minutes before leaving", 13f, muted).apply { setPadding(0, dp(14), 0, 0) })
-            minutes = numberField("10", p.prepMin.toString())
+            box.addView(ui.text("Minutes avant le départ", 13f, ui.muted).apply { setPadding(0, dp(14), 0, 0) })
+            minutes = ui.numberField("10", p.prepMin.toString())
             box.addView(minutes)
         }
 
-        box.addView(text("Sound", 13f, muted).apply { setPadding(0, dp(14), 0, dp(4)) })
+        box.addView(ui.text("Son", 13f, ui.muted).apply { setPadding(0, dp(14), 0, dp(4)) })
         val group = RadioGroup(this)
         val ids = HashMap<String, Int>()
         for (key in Sounds.KEYS) {
@@ -514,7 +686,7 @@ class MainActivity : Activity() {
         group.check(ids[p.alarmSound(kind)] ?: ids.getValue("ting"))
         box.addView(group)
 
-        val vib = CheckBox(this).apply { text = "Vibrate"; isChecked = p.alarmVibrate(kind); textSize = 15f }
+        val vib = CheckBox(this).apply { text = "Vibreur"; isChecked = p.alarmVibrate(kind); textSize = 15f }
         box.addView(vib)
 
         fun chosenSound(): String = ids.entries.firstOrNull { it.value == group.checkedRadioButtonId }?.key ?: "ting"
@@ -522,24 +694,22 @@ class MainActivity : Activity() {
         val dlg = AlertDialog.Builder(this)
             .setTitle(title)
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton("Enregistrer") { _, _ ->
                 p.setAlarmEnabled(kind, on.isChecked)
                 p.setAlarmSound(kind, chosenSound())
                 p.setAlarmVibrate(kind, vib.isChecked)
                 minutes?.let { p.prepMin = it.text.toString().toIntOrNull() ?: 10 }
-                replan("Saved")
+                replan("Enregistré")
             }
-            .setNegativeButton("Cancel", null)
-            .setNeutralButton("Test", null)
+            .setNegativeButton("Annuler", null)
+            .setNeutralButton("Tester", null)
             .create()
         dlg.show()
-        // Keep the dialog open when testing
-        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            testAlarm(kind, chosenSound(), vib.isChecked)
-        }
+        // Le dialogue reste ouvert pendant le test
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { testAlarm(kind, chosenSound(), vib.isChecked) }
     }
 
-    // ---------- permissions ----------
+    // ================= Permissions et position =================
 
     private fun hasLocation() =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -563,132 +733,116 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------- location ----------
-
     private fun withLocation(then: (Double, Double) -> Unit) {
         if (!hasLocation()) {
             askBasicPermissions()
-            Toast.makeText(this, "Allow location, then tap again", Toast.LENGTH_SHORT).show()
+            toast("Autorise la position, puis réessaie")
             return
         }
-        Toast.makeText(this, "Getting your location…", Toast.LENGTH_SHORT).show()
+        toast("Recherche de ta position…")
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
             .addOnSuccessListener { loc ->
-                if (loc == null) Toast.makeText(this, "Couldn't get your location", Toast.LENGTH_SHORT).show()
-                else then(loc.latitude, loc.longitude)
+                if (loc == null) toast("Position introuvable") else then(loc.latitude, loc.longitude)
             }
-            .addOnFailureListener { Toast.makeText(this, "Couldn't get your location", Toast.LENGTH_SHORT).show() }
+            .addOnFailureListener { toast("Position introuvable") }
     }
 
     private fun setHomeHere() = withLocation { lat, lon ->
         p.homeLat = lat
         p.homeLon = lon
-        renderAll()
-        replan("Home saved")
+        render()
+        replan("Maison enregistrée")
     }
 
-    // ---------- school ----------
+    // ================= École =================
 
     private fun findNearby() = withLocation { lat, lon ->
-        background("Looking for schools nearby…") {
+        background("Recherche des écoles proches…") {
             val list = SchoolFinder.nearby(lat, lon)
-            runOnUiThread { showSchools(list, "No schools found within 4 km. Try searching by name.") }
+            runOnUiThread { showSchools(list, "Aucune école à moins de 4 km. Cherche par nom.") }
         }
     }
 
     private fun searchByName() {
-        val input = EditText(this).apply { setText("Honoré de Balzac, Casablanca") }
+        val input = EditText(this).apply { setText("Honoré de Balzac, Kénitra") }
         AlertDialog.Builder(this)
-            .setTitle("School name and city")
+            .setTitle("Nom de l'école et ville")
             .setView(input)
-            .setPositiveButton("Search") { _, _ ->
+            .setPositiveButton("Chercher") { _, _ ->
                 val q = input.text.toString().trim()
-                if (q.isNotEmpty()) background("Searching…") {
+                if (q.isNotEmpty()) background("Recherche…") {
                     val list = SchoolFinder.search(q)
-                    runOnUiThread { showSchools(list, "Nothing found. Try another spelling or add the city.") }
+                    runOnUiThread { showSchools(list, "Rien trouvé. Essaie une autre orthographe ou ajoute la ville.") }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton("Annuler", null)
             .show()
     }
 
     private fun showSchools(list: List<School>, emptyMsg: String) {
-        if (list.isEmpty()) {
-            Toast.makeText(this, emptyMsg, Toast.LENGTH_LONG).show()
-            return
-        }
+        if (list.isEmpty()) { toast(emptyMsg, true); return }
         val labels = list.map { s ->
             s.name + (s.distM?.let { "  (${if (it >= 1000) "%.1f km".format(it / 1000.0) else "$it m"})" } ?: "")
         }
         AlertDialog.Builder(this)
-            .setTitle("Pick your school")
+            .setTitle("Choisis ton école")
             .setItems(labels.toTypedArray()) { _, i ->
                 val s = list[i]
                 p.schoolAddress = s.name
                 p.schoolLat = s.lat
                 p.schoolLon = s.lon
-                renderAll()
-                replan("School saved")
+                render()
+                replan("École enregistrée")
             }
             .show()
     }
 
-    // ---------- planning ----------
+    // ================= Planification et mises à jour =================
 
-    private fun savePrefs() {
-        p.mode = if (scooter) "scooter" else "foot"
-        p.scooterKmh = speed.text.toString().toIntOrNull() ?: 15
-        p.trafficPct = traffic.text.toString().toIntOrNull() ?: 15
-        p.bufferMin = buffer.text.toString().toIntOrNull() ?: 5
-        p.radiusM = radius.text.toString().toIntOrNull() ?: 300
-    }
-
-    /** Recomputes and reschedules the alarms in the background, then refreshes the screen. */
+    /** Recalcule et reprogramme les alarmes en arrière-plan, puis rafraîchit l'écran. */
     private fun replan(done: String?) {
         Thread {
             Planner.run(this)
             runOnUiThread {
-                if (done != null) Toast.makeText(this, done, Toast.LENGTH_SHORT).show()
-                renderAll()
+                if (done != null) toast(done)
+                render()
             }
         }.start()
     }
 
-    // ---------- updates ----------
-
     private fun checkUpdate() {
-        background("Checking…") {
+        background("Vérification…") {
             var msg: String
             var url: String? = null
             try {
                 val tag = JSONObject(Net.get("https://api.github.com/repos/$repo/releases/latest")).getString("tag_name")
                 val latest = tag.filter { it.isDigit() }.toLongOrNull() ?: 0L
                 if (latest > versionCode()) {
-                    msg = "Update available (build $latest). Downloading…"
+                    msg = "Mise à jour disponible (version $latest). Téléchargement…"
                     url = "https://github.com/$repo/releases/latest/download/app-debug.apk"
                 } else {
-                    msg = "You're up to date."
+                    msg = "Tu as la dernière version."
                 }
             } catch (e: Exception) {
-                msg = "Couldn't check: ${e.message}"
+                msg = "Vérification impossible : ${e.message}"
             }
             val finalMsg = msg
             val finalUrl = url
             runOnUiThread {
-                Toast.makeText(this, finalMsg, Toast.LENGTH_LONG).show()
+                toast(finalMsg, true)
                 finalUrl?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
             }
         }
     }
 
-    private fun background(toast: String, work: () -> Unit) {
-        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
+    private fun background(message: String, work: () -> Unit) {
+        toast(message)
         Thread {
             try {
                 work()
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show() }
+                runOnUiThread { toast("Erreur : ${e.message}", true) }
             }
         }.start()
     }
