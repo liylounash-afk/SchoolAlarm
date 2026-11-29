@@ -8,26 +8,12 @@ jobs:
     if: contains(github.event.head_commit.message, '[inspect]') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Print the Pawnote API
+      - name: Print Pawnote details
         run: |
           base=https://repo1.maven.org/maven2/ink/literate
-          echo "=== versions"; curl -sfL $base/pawnote/maven-metadata.xml || echo "no metadata"
-          echo "=== module file"; curl -sfL $base/pawnote/1.0.0/pawnote-1.0.0.module | head -150 || echo "no module"
-          echo "=== pom"; curl -sfL $base/pawnote/1.0.0/pawnote-1.0.0.pom | head -80 || echo "no pom"
+          echo "=== android module"; curl -sfL $base/pawnote-android/1.0.0/pawnote-android-1.0.0.module | grep -E '"(group|module|requires|name)"' | head -80
           mkdir -p lib && cd lib
-          for a in pawnote-jvm pawnote-android; do
-            for ext in jar aar; do
-              curl -sfL $base/$a/1.0.0/$a-1.0.0.$ext -o $a.$ext && echo "downloaded $a.$ext" || true
-            done
-          done
-          ls -la
-          if [ -f pawnote-jvm.jar ]; then
-            echo "=== classes"; unzip -l pawnote-jvm.jar | awk '{print $4}' | grep '\.class$' | grep -v '\$' | head -400
-            echo "=== javap"
-            classes=$(unzip -l pawnote-jvm.jar | awk '{print $4}' | grep '\.class$' | grep -v '\$' | sed 's/\.class$//; s#/#.#g')
-            javap -public -cp pawnote-jvm.jar $classes 2>&1 | head -3000
-          fi
+          curl -sfL $base/pawnote/1.0.0/pawnote-1.0.0-sources.jar -o src.jar && unzip -q src.jar -d src
+          echo "=== source files"; find src -name '*.kt' | head -300
+          for f in $(find src -iname 'login.kt' -o -iname 'authentication_qr.kt' -o -iname 'qr*.kt' -o -iname 'grade_value.kt' -o -iname 'grade_kind.kt'); do echo "##### $f"; cat $f | head -260; done
+          echo "##### gradle/misc"; find src -iname '*.kt' | xargs grep -ln "enum class GradeKind" | xargs -r cat | head -60
