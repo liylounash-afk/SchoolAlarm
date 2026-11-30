@@ -396,7 +396,7 @@ class MainActivity : Activity() {
     private fun connectCard(what: String) {
         val c = ui.card(content)
         c.addView(ui.text("Connecte Pronote", 18f, ui.ink, true))
-        c.addView(ui.text("Pour afficher $what, connecte ton compte Pronote avec un QR code. C'est rapide et ton mot de passe n'est jamais enregistré.", 14f, ui.muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        c.addView(ui.text("Pour afficher $what, connecte ton compte Pronote. Ton mot de passe n'est jamais enregistré.", 14f, ui.muted).apply { setPadding(0, dp(4), 0, dp(10)) })
         c.addView(ui.button("Connecter Pronote", true) { connectPronote() })
     }
 
@@ -525,7 +525,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Annuler", null).show()
             }, ui.lp(top = 8))
         } else {
-            pn.addView(ui.text("Pas connecté. Il te faut un ordinateur pour afficher le QR code.", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
+            pn.addView(ui.text("Pas connecté. Connecte-toi avec ton identifiant Pronote.", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
             pn.addView(ui.button("Connecter Pronote", true) { connectPronote() })
         }
 
@@ -609,7 +609,7 @@ class MainActivity : Activity() {
 
     // ================= PRONOTE =================
 
-    private fun connectPronote() {
+    private fun connectQr() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), 0)
@@ -633,6 +633,44 @@ class MainActivity : Activity() {
                 val code = pin.text.toString()
                 if (code.length != 4) toast("Entre le code à 4 chiffres", true) else scanQr(code)
             }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    /** Connexion avec l'identifiant et le mot de passe Pronote (le mot de passe n'est pas enregistré). */
+    private fun connectPronote() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(10), dp(22), 0)
+        }
+        box.addView(ui.text("Entre ton identifiant et ton mot de passe Pronote. Le mot de passe sert une seule fois et n'est pas enregistré.", 14f, ui.ink))
+        val url = EditText(this).apply {
+            setText("https://3500009h.index-education.net/pronote/")
+            textSize = 13f
+            inputType = InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val user = EditText(this).apply { hint = "Identifiant"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        val pass = EditText(this).apply { hint = "Mot de passe"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        box.addView(ui.text("Adresse de Pronote", 12f, ui.muted).apply { setPadding(0, dp(10), 0, 0) })
+        box.addView(url)
+        box.addView(user)
+        box.addView(pass)
+        AlertDialog.Builder(this)
+            .setTitle("Connecter Pronote")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Se connecter") { _, _ ->
+                val u = user.text.toString()
+                val pw = pass.text.toString()
+                if (u.isBlank() || pw.isEmpty()) toast("Entre ton identifiant et ton mot de passe", true)
+                else background("Connexion à Pronote…") {
+                    val err = PronoteSync.loginWithPassword(this, url.text.toString(), u, pw)
+                    runOnUiThread {
+                        toast(if (err.isEmpty()) "Pronote connecté ✓" else err, true)
+                        render()
+                    }
+                }
+            }
+            .setNeutralButton("Avec un QR code", { _, _ -> connectQr() })
             .setNegativeButton("Annuler", null)
             .show()
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import ink.literate.pawnote.api.assignmentsFromIntervals
 import ink.literate.pawnote.api.gradesOverview
+import ink.literate.pawnote.api.helpers.loginCredentials
 import ink.literate.pawnote.api.helpers.loginQrCode
 import ink.literate.pawnote.api.helpers.loginToken
 import ink.literate.pawnote.models.AccountKind
@@ -90,6 +91,30 @@ object PronoteSync {
         }
     }
 
+    /** Logs in with the Pronote username and password. The password is used once and never stored. */
+    fun loginWithPassword(ctx: Context, url: String, user: String, password: String): String = synchronized(lock) {
+        val p = Prefs(ctx)
+        try {
+            val auth = CredentialsAuth(
+                url = url.trim(),
+                username = user.trim(),
+                password = password,
+                kind = AccountKind.STUDENT,
+                deviceUUID = p.deviceUuid
+            )
+            val res = runBlocking { loginCredentials(auth) }
+            save(p, res.refreshInfo)
+            p.lastSync = 0L
+            fetch(ctx, p, res.session)
+            p.syncError = ""
+            ""
+        } catch (e: Exception) {
+            val m = explain(e)
+            p.syncError = m
+            m
+        }
+    }
+
     /** Refreshes homework and grades. Returns "" on success (or when nothing is linked). */
     fun sync(ctx: Context): String = synchronized(lock) {
         val p = Prefs(ctx)
@@ -125,7 +150,7 @@ object PronoteSync {
     private fun explain(e: Exception): String {
         val name = e.javaClass.simpleName
         return when {
-            name.contains("BadCredentials") -> "Identifiants refusés. Génère un nouveau QR code sur Pronote."
+            name.contains("BadCredentials") -> "Identifiant ou mot de passe refusé."
             name.contains("Security") -> "Pronote demande une validation de sécurité sur ton compte."
             else -> "Connexion à Pronote impossible ($name : ${e.message ?: "?"})"
         }
