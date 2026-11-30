@@ -128,7 +128,13 @@ object Planner {
         val show = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(at.toInstant().toEpochMilli(), show), pi)
+        val whenMs = at.toInstant().toEpochMilli()
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(whenMs, show), pi)
+        } catch (e: SecurityException) {
+            // Exact alarms refused on this phone: fall back to the closest allowed alarm
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+        }
     }
 
     /** Re-plans and syncs Pronote every 3 hours (and right now). */

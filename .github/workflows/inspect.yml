@@ -1,0 +1,19 @@
+name: Inspect library
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    if: contains(github.event.head_commit.message, '[inspect]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print Pawnote URL handling and errors
+        run: |
+          base=https://repo1.maven.org/maven2/ink/literate
+          mkdir -p lib && cd lib
+          curl -sfL $base/pawnote/1.0.0/pawnote-1.0.0-sources.jar -o src.jar && unzip -q src.jar -d src
+          echo "=== clearURL"; grep -rn "fun clearURL" -A14 src | head -40
+          echo "=== PageUnavailableError"; grep -rln "PageUnavailableError" src | head; grep -rn "class PageUnavailableError" -B2 -A8 src | head -30
+          echo "=== where thrown"; grep -rn "PageUnavailableError()" -B8 src | head -60
+          echo "=== session-information"; f=$(find src -name 'session-information.kt' | head -1); echo $f; cat $f | head -120
