@@ -4,13 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import ink.literate.pawnote.api.assignmentsFromIntervals
 import ink.literate.pawnote.api.gradesOverview
-import ink.literate.pawnote.api.helpers.loginCredentials
-import ink.literate.pawnote.api.helpers.loginQrCode
-import ink.literate.pawnote.api.helpers.loginToken
-import ink.literate.pawnote.models.AccountKind
-import ink.literate.pawnote.models.CredentialsAuth
 import ink.literate.pawnote.models.GradeValue
-import ink.literate.pawnote.models.QrInfo
 import ink.literate.pawnote.models.RefreshInformation
 import ink.literate.pawnote.models.SessionHandle
 import kotlinx.coroutines.runBlocking
@@ -78,7 +72,7 @@ object PronoteSync {
         val p = Prefs(ctx)
         try {
             val qr = Json.parseToJsonElement(qrText).jsonObject
-            val res = runBlocking { loginQrCode(QrInfo(deviceUUID = p.deviceUuid, pin = pin, qr = qr)) }
+            val res = runBlocking { Pronote26.loginQr(qr, pin, p.deviceUuid, null) }
             save(p, res.refreshInfo)
             p.lastSync = 0L // the first sync after linking does not send alerts for old homework
             fetch(ctx, p, res.session)
@@ -97,14 +91,7 @@ object PronoteSync {
         try {
             // The library wants the address of the login page, e.g. https://xxxx.index-education.net/pronote/eleve.html
             val clean = url.trim().let { if (it.contains(".html")) it else it.trimEnd('/') + "/eleve.html" }
-            val auth = CredentialsAuth(
-                url = clean,
-                username = user.trim(),
-                password = password,
-                kind = AccountKind.STUDENT,
-                deviceUUID = p.deviceUuid
-            )
-            val res = runBlocking { loginCredentials(auth) }
+            val res = runBlocking { Pronote26.loginCredentials(clean, user.trim(), password, p.deviceUuid, null) }
             save(p, res.refreshInfo)
             p.lastSync = 0L
             fetch(ctx, p, res.session)
@@ -122,15 +109,9 @@ object PronoteSync {
         val p = Prefs(ctx)
         if (!p.pronoteLinked) return ""
         try {
-            val auth = CredentialsAuth(
-                url = p.pnUrl,
-                username = p.pnUser,
-                token = p.pnToken,
-                kind = AccountKind.STUDENT,
-                deviceUUID = p.deviceUuid,
-                navigatorIdentifier = p.pnNav.ifEmpty { null }
-            )
-            val res = runBlocking { loginToken(auth) }
+            val res = runBlocking {
+                Pronote26.loginToken(p.pnUrl, p.pnUser, p.pnToken, p.deviceUuid, p.pnNav.ifEmpty { null })
+            }
             save(p, res.refreshInfo) // the token changes at every login
             fetch(ctx, p, res.session)
             p.syncError = ""
