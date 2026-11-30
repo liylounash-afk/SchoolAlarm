@@ -645,7 +645,7 @@ class MainActivity : Activity() {
         }
         box.addView(ui.text("Entre ton identifiant et ton mot de passe Pronote. Le mot de passe sert une seule fois et n'est pas enregistré.", 14f, ui.ink))
         val url = EditText(this).apply {
-            setText("https://3500009h.index-education.net/pronote/")
+            setText("https://3500009h.index-education.net/pronote/eleve.html")
             textSize = 13f
             inputType = InputType.TYPE_TEXT_VARIATION_URI
         }

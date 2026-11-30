@@ -95,8 +95,10 @@ object PronoteSync {
     fun loginWithPassword(ctx: Context, url: String, user: String, password: String): String = synchronized(lock) {
         val p = Prefs(ctx)
         try {
+            // The library wants the address of the login page, e.g. https://xxxx.index-education.net/pronote/eleve.html
+            val clean = url.trim().let { if (it.contains(".html")) it else it.trimEnd('/') + "/eleve.html" }
             val auth = CredentialsAuth(
-                url = url.trim(),
+                url = clean,
                 username = user.trim(),
                 password = password,
                 kind = AccountKind.STUDENT,
