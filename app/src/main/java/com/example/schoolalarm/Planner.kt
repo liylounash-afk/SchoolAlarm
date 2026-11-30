@@ -60,6 +60,7 @@ object Planner {
         val travel = Travel.minutes(p)
         val lead = (travel + p.bufferMin).toLong()
         val limit = now.plusSeconds(15)
+        val pausedUntil = LocalDate.ofEpochDay(p.pauseUntilEpochDay)
 
         var preAt: ZonedDateTime? = null
         var leaveAt: ZonedDateTime? = null
@@ -70,6 +71,7 @@ object Planner {
         // Morning: leave before the first class of the next school day
         for (d in 0..13) {
             val day = today.plusDays(d.toLong())
+            if (!day.isAfter(pausedUntil)) continue // vacances : alarmes en pause
             val list = courses.filter { it.start.toLocalDate() == day }.sortedBy { it.start }
             if (list.isEmpty()) continue
             val first = list.first().start
@@ -89,6 +91,7 @@ object Planner {
         // Lunch: leave for the first afternoon class (only on days that also have morning classes)
         for (d in 0..13) {
             val day = today.plusDays(d.toLong())
+            if (!day.isAfter(pausedUntil)) continue
             val list = courses.filter { it.start.toLocalDate() == day }.sortedBy { it.start }
             val morning = list.any { it.start.toLocalTime().isBefore(lunchStart) }
             val afternoon = list.filter { !it.start.toLocalTime().isBefore(lunchStart) }

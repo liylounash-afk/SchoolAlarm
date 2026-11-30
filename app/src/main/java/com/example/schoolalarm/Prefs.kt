@@ -158,6 +158,11 @@ class Prefs(ctx: Context) {
         get() = int("quietEnd", 7)
         set(v) = putInt("quietEnd", v)
 
+    /** Epoch day up to which (included) the alarms are paused, e.g. during holidays. 0 = not paused. */
+    var pauseUntilEpochDay: Long
+        get() = p.getLong("pauseUntil", 0L)
+        set(v) = p.edit().putLong("pauseUntil", v).apply()
+
     fun clearPronote() {
         p.edit().remove("pnToken").remove("pnUser").remove("pnUrl").remove("pnNav")
             .remove("hwJson").remove("gradesJson").remove("avgJson").remove("overallAvg")

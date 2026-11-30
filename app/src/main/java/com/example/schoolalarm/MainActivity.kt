@@ -169,6 +169,7 @@ class MainActivity : Activity() {
             c.addView(ui.button("Ouvrir les réglages", true) { showTab(4) })
         }
         nextAlarmsCard()
+        pauseCard()
         alarmsCard()
         pronoteStatusCard()
     }
@@ -208,6 +209,31 @@ class MainActivity : Activity() {
         if (p.alarmEnabled("pre")) row("🎒", p.preAtMillis, "Sac et toilettes", p.planDay)
         if (p.alarmEnabled("leave")) row("🚪", p.leaveAtMillis, "Heure de partir", p.planDay)
         if (p.alarmEnabled("lunch")) row("🍽", p.lunchAtMillis, "Retour après le déjeuner", p.lunchDay)
+    }
+
+    /** Vacances : coupe les alarmes pendant quelques jours. */
+    private fun pauseCard() {
+        val today = LocalDate.now()
+        val until = LocalDate.ofEpochDay(p.pauseUntilEpochDay)
+        val paused = !until.isBefore(today)
+        val c = ui.card(content)
+        c.addView(ui.text("🏖 Vacances", 18f, ui.ink, true))
+        if (paused) {
+            c.addView(ui.text("Alarmes en pause jusqu'au ${until.format(weekDay)} (inclus).", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
+            c.addView(ui.button("Reprendre les alarmes", true) { pauseUntil(0L) })
+        } else {
+            c.addView(ui.text("Pas d'école ? Coupe les alarmes sans rien changer d'autre.", 14f, ui.muted).apply { setPadding(0, dp(2), 0, dp(10)) })
+            val row = LinearLayout(this)
+            row.addView(ui.button("Demain") { pauseUntil(today.plusDays(1).toEpochDay()) }, ui.weight(0, 4))
+            row.addView(ui.button("1 semaine") { pauseUntil(today.plusDays(7).toEpochDay()) }, ui.weight(4, 4))
+            row.addView(ui.button("2 semaines") { pauseUntil(today.plusDays(14).toEpochDay()) }, ui.weight(4, 0))
+            c.addView(row)
+        }
+    }
+
+    private fun pauseUntil(epochDay: Long) {
+        p.pauseUntilEpochDay = epochDay
+        replan(if (epochDay == 0L) "Alarmes reprises" else "Alarmes en pause")
     }
 
     private fun alarmSummary(kind: String): String {
