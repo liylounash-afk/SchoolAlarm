@@ -1,0 +1,11 @@
+name: inspect
+on: workflow_dispatch
+jobs:
+  i:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sL -o s.jar https://repo1.maven.org/maven2/ink/literate/pawnote/1.0.0/pawnote-1.0.0-sources.jar
+          mkdir s && cd s && unzip -q ../s.jar && find . -name '*.kt' | sort
+          for f in $(find . -name 'session-information.kt' -o -name 'identify.kt' -o -name 'login.kt' -o -name 'Login.kt' -o -name 'SessionInformation.kt' -o -name 'SessionInfo*.kt'); do echo "=== FILE $f"; cat $f; done
+          echo "=== GREP"; grep -rn "Start(" . | head; grep -rln "createMiddlewareKey" .
